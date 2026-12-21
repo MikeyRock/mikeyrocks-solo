@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-neon-push.py — read AxeBTC / AxeBCH (ckpool-solo) stats on an Umbrel and publish a
+neon-push.py — read AxeBTC / AxeBCH (ckpool-solo) and PowPow (LTC+DOGE, Miningcore) stats on an Umbrel and publish a
 sanitized, read-only stats.json to a GitHub branch. Nothing is exposed inbound.
 
 Runs as root (needs docker + the app-data folders). Python stdlib only.
@@ -731,6 +731,13 @@ def refresh_nodes():
         except Exception as e:
             print(f"node refresh {key} failed: {e}", file=sys.stderr)
     data["_cache"] = cache
+    if PP_DIR.exists():
+        try:
+            now_ = int(time.time())
+            data["_pp"] = {ch: pp_chain_info(ch, now_) for ch in POWPOW["chains"]}
+            data["_pp"]["_at"] = now_
+        except Exception as e:
+            print(f"node refresh powpow failed: {e}", file=sys.stderr)
     # block rewards (subsidy + fees) for found blocks, looked up once each
     hist = read_json_retry(HOME / "history.json") or {}
     rw = data.setdefault("_rewards", {})
@@ -933,6 +940,277 @@ def collect(key, cfg, history):
     return out
 
 
+# ======================= PowPow (LTC + DOGE merged mining · Miningcore + Postgres) =======================
+PP_DIR = APPDATA / "willitmod-dev-powpow"
+POWPOW = {
+    "key": "ltc", "name": "PowPow", "coin": "LTC", "aux": "DOGE",
+    "state": PP_DIR / "data/ui/state",
+    "pg": "willitmod-dev-powpow_postgres_1",
+    "chains": {
+        "ltc": {"container": "willitmod-dev-powpow_litecoin_1", "conf": PP_DIR / "data/litecoin/litecoin.conf",
+                "target": 150, "gbt": {"rules": ["mweb", "segwit"]}},
+        "doge": {"container": "willitmod-dev-powpow_dogecoin_1", "conf": PP_DIR / "data/dogecoin/dogecoin.conf",
+                 "target": 60, "gbt": {}},
+    },
+}
+COINGECKO_ID.update({"ltc": "litecoin", "doge": "dogecoin"})
+_NOPROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+_ips = {}
+
+
+def pp_subsidy(chain, h):
+    if chain == "ltc":
+        return (50 * 100_000_000) >> (h // 840_000)
+    return 10_000 * 100_000_000            # Dogecoin: fixed 10,000 DOGE per block
+
+
+def container_ip(name):
+    if name not in _ips:
+        try:
+            r = subprocess.run(["docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}", name],
+                               capture_output=True, text=True, timeout=10)
+            ips = r.stdout.split()
+            _ips[name] = ips[0] if ips else None
+        except Exception:
+            _ips[name] = None
+    return _ips[name]
+
+
+def conf_kv(path):
+    try:
+        return {k.strip(): v.strip() for k, v in (l.split("=", 1) for l in Path(path).read_text().splitlines()
+                                                    if "=" in l and not l.lstrip().startswith("#"))}
+    except Exception:
+        return {}
+
+
+def pp_rpc(chain, method, params=None, timeout=12):
+    """JSON-RPC straight to the PowPow node container (credentials from its own .conf; never printed)."""
+    c = POWPOW["chains"][chain]
+    kv, ip = conf_kv(c["conf"]), container_ip(c["container"])
+    if not ip or not kv.get("rpcuser"):
+        return None
+    auth = base64.b64encode(f"{kv['rpcuser']}:{kv.get('rpcpassword', '')}".encode()).decode()
+    req = urllib.request.Request(f"http://{ip}:{kv.get('rpcport', '9332')}/", method="POST",
+                                 data=json.dumps({"jsonrpc": "1.0", "id": "neon", "method": method, "params": params or []}).encode(),
+                                 headers={"Authorization": "Basic " + auth, "Content-Type": "text/plain"})
+    try:
+        with _NOPROXY.open(req, timeout=timeout) as r:
+            return json.loads(r.read()).get("result")
+    except Exception:
+        return None
+
+
+def pp_chain_info(chain, now):
+    c = POWPOW["chains"][chain]
+    bci = pp_rpc(chain, "getblockchaininfo") or {}
+    net = pp_rpc(chain, "getnetworkinfo") or {}
+    blocks, headers, prog = bci.get("blocks"), bci.get("headers"), bci.get("verificationprogress")
+    ibd = bci.get("initialblockdownload")
+    if ibd is None:                         # Dogecoin 1.14 has no initialblockdownload field
+        ibd = not (prog or 0) > 0.9999
+    node = {"blocks": blocks, "headers": headers, "progress": prog,
+            "synced": bool(bci) and not ibd and blocks == headers,
+            "difficulty": bci.get("difficulty"), "peers": net.get("connections"), "subversion": net.get("subversion"),
+            "online": bool(bci), "stale": False}
+    nh = pp_rpc(chain, "getnetworkhashps")
+    if not isinstance(nh, (int, float)) and isinstance(node["difficulty"], (int, float)):
+        nh = node["difficulty"] * 2 ** 32 / c["target"]
+    node["nethash"] = float(nh) if isinstance(nh, (int, float)) and nh > 0 else None
+    out = {"node": node, "_at": now}
+    if blocks is not None:
+        h = blocks + 1
+        sub = pp_subsidy(chain, h)
+        gbt = pp_rpc(chain, "getblocktemplate", [c["gbt"]], timeout=20) if node["synced"] else None
+        total = (gbt or {}).get("coinbasevalue") if isinstance(gbt, dict) else None
+        out["reward"] = {"height": h, "subsidy_sats": sub, "fees_sats": (total - sub) if total else None,
+                         "total_sats": total or sub, "live": bool(total)}
+    return out
+
+
+def pp_sql(q, timeout=20):
+    """One JSON value from PowPow's Miningcore database (read-only SELECT)."""
+    try:
+        r = subprocess.run(["docker", "exec", "-e", "Q=" + q, POWPOW["pg"], "sh", "-c",
+                            'psql -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-${POSTGRES_USER:-postgres}}" -AtX -v ON_ERROR_STOP=1 -c "$Q"'],
+                           capture_output=True, text=True, timeout=timeout)
+        if r.returncode:
+            print(f"powpow sql: {r.stderr.strip()[:200]}", file=sys.stderr)
+            return None
+        return json.loads(r.stdout or "null")
+    except Exception as e:
+        print(f"powpow sql: {e}", file=sys.stderr)
+        return None
+
+
+PP_Q = {
+    "pools": "select coalesce(json_agg(p),'[]') from (select distinct on (poolid) poolid, poolhashrate, connectedminers,"
+             " extract(epoch from created)::bigint t from poolstats order by poolid, created desc) p",
+    "hr": "select coalesce(json_agg(h),'[]') from (select poolid,"
+          " avg(poolhashrate) filter (where created > now()-interval '1 hour') h1,"
+          " avg(poolhashrate) filter (where created > now()-interval '1 day') h24,"
+          " avg(poolhashrate) h7 from poolstats where created > now()-interval '7 days' group by poolid) h",
+    "workers": "select coalesce(json_agg(w),'[]') from (select poolid, worker,"
+               " avg(hashrate) filter (where created > now()-interval '10 minutes') h5, avg(hashrate) h1,"
+               " extract(epoch from max(created) filter (where hashrate > 0))::bigint seen"
+               " from minerstats where created > now()-interval '1 hour' group by poolid, worker) w",
+    "last": "select coalesce(json_agg(s),'[]') from (select poolid, worker, extract(epoch from max(created))::bigint t"
+            " from shares where created > now()-interval '1 hour' group by poolid, worker) s",
+    "blocks": "select coalesce(json_agg(b),'[]') from (select *, extract(epoch from created)::bigint t"
+              " from blocks order by created desc limit 300) b",
+}
+
+
+def _num(d, *keys):
+    for k in keys:
+        v = d.get(k) if isinstance(d, dict) else None
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            return float(v)
+    return None
+
+
+def pp_best(state):
+    """Best shares from the PowPow app (follows its RESET… button)."""
+    bs = read_json_retry(state / "powpow_bestshares.json") or {}
+    rigs = {}
+    for name, v in (bs.get("workers") or {}).items():
+        b = float(v) if isinstance(v, (int, float)) else _num(v, "best", "bestShare", "bestshare", "difficulty", "diff", "value")
+        if b:
+            rigs[rig_name(name) if "." in name else name] = b
+    ov = bs.get("overall") or {}
+    best = _num(ov, "best", "bestShare", "bestshare", "difficulty", "diff", "value") or max(rigs.values(), default=0)
+    return best, rigs, ov
+
+
+def collect_powpow(history):
+    now, key, st = int(time.time()), POWPOW["key"], POWPOW["state"]
+    nc = load_node_cache()
+    pp = nc.get("_pp") or {}
+    blank = {"blocks": None, "headers": None, "progress": None, "synced": False, "difficulty": None,
+             "peers": None, "subversion": None, "online": False, "stale": True}
+    ltc, doge = pp.get("ltc") or {}, pp.get("doge") or {}
+    out = {"name": POWPOW["name"], "coin": "LTC", "engine": "Miningcore · merged LTC + DOGE", "updated": now,
+           "node": ltc.get("node") or blank, "aux": {"coin": "DOGE", "node": doge.get("node") or blank}}
+    if ltc.get("reward"):
+        out["reward"] = ltc["reward"]
+    if doge.get("reward"):
+        out["aux"]["reward"] = doge["reward"]
+    if pp.get("_at") and now - pp["_at"] > 300:
+        out["node"] = {**out["node"], "stale": True}
+
+    sett = read_json_retry(st / "powpow_settings.json") or {}
+    out["payout"] = " · ".join(x for x in (mask(sett.get("ltcRewardAddress")), mask(sett.get("dogeRewardAddress"))) if x) or None
+
+    # --- hashrate: the app's own 15 s timeseries (what the PowPow screen draws), DB as a fallback ---
+    ts = read_json_retry(st / "powpow_timeseries.json") or {}
+    smp = [(s["t"] / 1000, s.get("poolHashrateThs"), s.get("workers")) for s in ts.get("samples", [])
+           if isinstance(s, dict) and isinstance(s.get("t"), (int, float))]
+    def avg(sec):
+        v = [x[1] * 1e12 for x in smp if x[0] >= now - sec and isinstance(x[1], (int, float))]
+        return sum(v) / len(v) if v else None
+    hrs = {"1m": avg(90), "5m": avg(300), "15m": avg(900), "1h": avg(3600), "6h": avg(6 * 3600), "1d": avg(86400), "7d": avg(7 * 86400)}
+
+    db = {k: pp_sql(q) for k, q in PP_Q.items()}
+    pids = [p.get("poolid") for p in (db["pools"] or [])]
+    main_pid = next((p for p in pids if p and re.search(r"ltc|lite", p, re.I)), pids[0] if pids else None)
+    if hrs["5m"] is None and db["pools"]:
+        p0 = next((p for p in db["pools"] if p.get("poolid") == main_pid), {})
+        if p0.get("t") and now - p0["t"] < 600:
+            hrs["5m"] = hrs["1m"] = p0.get("poolhashrate")
+        h0 = next((h for h in (db["hr"] or []) if h.get("poolid") == main_pid), {})
+        hrs["1h"], hrs["1d"], hrs["7d"] = h0.get("h1"), h0.get("h24"), h0.get("h7")
+
+    best, rigbest, ov = pp_best(st)
+    last = {(s.get("worker") or ""): s.get("t") for s in (db["last"] or []) if s.get("poolid") == main_pid}
+    workers = []
+    for w in (db["workers"] or []):
+        if w.get("poolid") != main_pid:
+            continue
+        name = rig_or_default(w.get("worker"))[:32]
+        ls = last.get(w.get("worker") or "") or w.get("seen")
+        workers.append({"name": name, "hashrate5m": w.get("h5"), "hashrate1m": w.get("h5"), "hashrate1h": w.get("h1"),
+                        "lastshare": ls, "bestround": rigbest.get(name) or None, "bestever": rigbest.get(name)})
+    watch_rigs(key, {"coin": "LTC+DOGE"}, workers, history, now)
+    workers = [w for w in workers if w["lastshare"] and now - w["lastshare"] < OFFLINE_SECS]
+    workers.sort(key=lambda w: -(w["hashrate5m"] or 0))
+    top = max(rigbest.items(), key=lambda x: x[1], default=(None, 0))
+    pool = {"workers": len(workers), "hashrate": hrs, "bestshare": int(best or 0),
+            "bestshare_rig": top[0] if top[1] and top[1] >= (best or 0) else None,
+            "bestever": int(max(best or 0, history.get("_ppbestever", 0))) or None}
+    history["_ppbestever"] = pool["bestever"] or 0
+
+    # --- blocks: Miningcore's table + the app's own block watcher ---
+    seen_prices = history.setdefault("_ppblocks", {})
+    first = "_ppseeded" not in history
+    blocks, new = {}, []
+    for b in (db["blocks"] or []):
+        if str(b.get("status", "")).lower() == "orphaned" or not isinstance(b.get("blockheight"), int):
+            continue
+        chain = "doge" if re.search(r"doge", f"{b.get('poolid')} {b.get('coin', '')} {b.get('chain', '')}", re.I) else "ltc"
+        eff = b.get("effort")
+        rw = b.get("reward")
+        blocks[(chain, b["blockheight"])] = {
+            "height": b["blockheight"], "time": b.get("t"), "chain": chain, "rig": rig_or_default(b.get("worker")),
+            "effort": round(eff * 100, 2) if isinstance(eff, (int, float)) and eff < 50 else eff,
+            "reward_sats": int(round(rw * 1e8)) if isinstance(rw, (int, float)) and rw > 0 else None, "fees_known": True,
+            "status": b.get("status")}
+    bst = read_json_retry(st / "powpow_blocks_state.json") or {}
+    for e in bst.get("events") or []:
+        if not isinstance(e, dict):
+            continue
+        h = e.get("height") if isinstance(e.get("height"), int) else e.get("blockHeight")
+        if not isinstance(h, int):
+            continue
+        chain = "doge" if re.search(r"doge", str(e.get("chain") or e.get("coin") or ""), re.I) else "ltc"
+        t = _num(e, "time", "timestamp", "t", "ts", "foundAt") or now
+        t = t / 1000 if t > 1e12 else t
+        if (chain, h) not in blocks:
+            blocks[(chain, h)] = {"height": h, "time": int(t), "chain": chain,
+                                  "rig": rig_or_default(e.get("worker") or e.get("workerName")), "effort": None,
+                                  "reward_sats": None, "fees_known": False}
+    for (chain, h), b in blocks.items():
+        k = f"{chain}:{h}"
+        if k not in seen_prices:
+            seen_prices[k] = None
+            if not first and now - (b["time"] or 0) < 2 * 3600:
+                new.append(b)
+        if b["reward_sats"] is None:
+            b["reward_sats"] = pp_subsidy(chain, h)
+            b["fees_known"] = False
+    for b in new:
+        px = price_now(b["chain"])
+        seen_prices[f"{b['chain']}:{b['height']}"] = px
+        C = b["chain"].upper()
+        parts = [f"Rig: {b['rig']}"] + ([f"Effort: {b['effort']:.1f}%"] if b.get("effort") is not None else []) + \
+                [f"Reward: {b['reward_sats'] / 1e8:,.4f} {C}".replace(".0000 ", " ")]
+        push_alert(f"🏆 {C} BLOCK FOUND! #{b['height']:,} 🏆", " · ".join(parts), tag=f"block-{b['chain']}-{b['height']}")
+    for b in blocks.values():
+        px = seen_prices.get(f"{b['chain']}:{b['height']}")
+        if px:
+            b["price_usd"] = px
+    history["_ppseeded"] = 1
+    out["blocks"] = sorted(blocks.values(), key=lambda b: -(b["time"] or 0))
+    out["blocks_found"] = len(out["blocks"])
+
+    # --- 24 h chart: 5-minute buckets of the app's samples + network hashrate ---
+    nets = history.setdefault("_ppnet", [])
+    nh = out["node"].get("nethash")
+    if nh and (not nets or now - nets[-1][0] >= 240):
+        nets.append([now, nh])
+    history["_ppnet"] = nets = [x for x in nets if x[0] > now - HISTORY_SECS]
+    buckets = {}
+    for t, v, _ in smp:
+        if t > now - HISTORY_SECS and isinstance(v, (int, float)):
+            buckets.setdefault(int(t // 300) * 300, []).append(v * 1e12)
+    hist = []
+    for t in sorted(buckets):
+        n = min(nets, key=lambda x: abs(x[0] - t), default=None)
+        hist.append([t, sum(buckets[t]) / len(buckets[t]), n[1] if n and abs(n[0] - t) < 3600 else None])
+    out.update(pool=pool, workers=workers, history=hist)
+    return out
+# =========================================================================================================
+
+
 def gh(token, method, url, body=None):
     req = urllib.request.Request("https://api.github.com" + url, method=method,
                                  data=json.dumps(body).encode() if body is not None else None,
@@ -1015,6 +1293,11 @@ def main():
         if env.get(f"NEON_SKIP_{key.upper()}") == "1":
             continue
         data["pools"][key] = collect(key, cfg, history)
+    if PP_DIR.exists() and env.get("NEON_SKIP_LTC") != "1":
+        try:
+            data["pools"][POWPOW["key"]] = collect_powpow(history)
+        except Exception as e:
+            print(f"powpow collect failed: {e}", file=sys.stderr)
     history.pop("_blocks", None)   # old counter format
     hist_file.write_text(json.dumps(history))
     content = json.dumps(data, separators=(",", ":"))

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>MikeyRocks//Solo — Pool Status</title>
-<meta name="description" content="Live status of a home solo mining rig: AxeBTC + AxeBCH on Umbrel.">
+<meta name="description" content="Live status of a home solo mining rig: AxeBTC + AxeBCH + PowPow (LTC/DOGE) on Umbrel.">
 <link rel="manifest" href="manifest.webmanifest?v=3">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -21,7 +21,7 @@
   --bg:#05060a; --panel:#0b0e17cc; --line:#1c2336;
   --cyan:#00f0ff; --mag:#ff2bd6; --yel:#f5ff3b; --grn:#39ff88; --red:#ff3b5c;
   --txt:#d7e3ff; --dim:#6f7ea3;
-  --btc:#ff9d1c; --bch:#39ff88;
+  --btc:#ff9d1c; --bch:#39ff88; --ltc:#5fb4ff; --doge:#ffc93c;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{background:var(--bg);color:var(--txt);font-family:"JetBrains Mono",ui-monospace,monospace;min-height:100%}
@@ -81,7 +81,7 @@ header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-be
 .pools{display:grid;grid-template-columns:1fr 1fr;gap:22px}
 .pool{--c:var(--cyan);position:relative;border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(6px);
   padding:22px;clip-path:polygon(0 0,calc(100% - 26px) 0,100% 26px,100% 100%,26px 100%,0 calc(100% - 26px))}
-.pool.btc{--c:var(--btc)} .pool.bch{--c:var(--bch)}
+.pool.btc{--c:var(--btc)} .pool.bch{--c:var(--bch)} .pool.ltc{--c:var(--ltc)}
 .pool::before{content:"";position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(90deg,var(--c),transparent 40%) top/100% 2px no-repeat,
              linear-gradient(270deg,var(--c),transparent 40%) bottom/100% 2px no-repeat;opacity:.9}
@@ -164,7 +164,7 @@ table.ht td.h-rw .rwmain{display:block;color:var(--yel);font-weight:700;text-sha
 table.ht td.h-rw .rwmain.nousd{color:#fff;font-weight:600;text-shadow:none}
 table.ht td.h-rw .rwcoin{display:block;color:var(--dim);font-size:10.5px;margin-top:2px}
 table.ht td.h-rw sup{color:var(--dim);font-size:9px;margin-left:1px} .dimx{color:var(--dim)}
-.cb{font-weight:800;letter-spacing:.1em} .cb.btc{color:var(--btc)} .cb.bch{color:var(--bch)}
+.cb{font-weight:800;letter-spacing:.1em} .cb.btc{color:var(--btc)} .cb.bch{color:var(--bch)} .cb.ltc{color:var(--ltc)} .cb.doge{color:var(--doge)}
 
 /* reward */
 .reward{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 16px;margin:14px 0 4px;padding:12px 14px;
@@ -259,11 +259,15 @@ table.st tr.blkrow{animation:blkglow 2.4s ease-in-out infinite}
 button.glyph{background:none;border:0;padding:0;cursor:pointer;transition:transform .15s}
 button.glyph:hover{transform:scale(1.07)} button.glyph:active{transform:scale(.95)}
 .pools.single{grid-template-columns:1fr}
+.pools.three > .pool:nth-child(3){grid-column:1/-1}
+@media (min-width:1800px){ .pools.three{grid-template-columns:repeat(3,minmax(0,1fr))} .pools.three > .pool:nth-child(3){grid-column:auto} }
+.rs.aux{margin-top:6px;color:var(--doge)} .rs.aux b{color:var(--doge)}
+.sect.doge{color:var(--doge)} .sect.doge::after{background:linear-gradient(90deg,#ffc93c55,transparent)}
 .dock{display:flex;flex-wrap:wrap;gap:12px;margin:-8px 0 22px}
 .dockbtn{--c:var(--cyan);display:flex;align-items:center;gap:12px;padding:8px 16px 8px 8px;cursor:pointer;color:var(--txt);
   background:#0b0e17cc;border:1px dashed color-mix(in srgb,var(--c) 60%,transparent);font:12px "JetBrains Mono",monospace;letter-spacing:.08em;text-align:left;
   clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);transition:.15s}
-.dockbtn.btc{--c:var(--btc)} .dockbtn.bch{--c:var(--bch)}
+.dockbtn.btc{--c:var(--btc)} .dockbtn.bch{--c:var(--bch)} .dockbtn.ltc{--c:var(--ltc)}
 .dockbtn:hover{border-style:solid;box-shadow:inset 0 0 14px color-mix(in srgb,var(--c) 25%,transparent)}
 .dockbtn b{color:var(--c);font-weight:700}
 .dockbtn small{display:block;color:var(--dim);font-size:10.5px;margin-top:2px;letter-spacing:.14em;text-transform:uppercase}
@@ -471,7 +475,7 @@ table.st .s-meta{display:none}
      <a class="avatar" href="./" aria-label="MikeyRocks"><img src="icons/avatar.jpg" alt="MikeyRocks" width="96" height="96"></a>
      <div>
       <h1 class="brand" data-text="MIKEYROCKS//SOLO">MIKEYROCKS<span>//</span>SOLO</h1>
-      <div class="sub">home-grown hashrate · <b>BTC</b> + <b>BCH</b> · solo or nothing</div>
+      <div class="sub">home-grown hashrate · <b>BTC</b> + <b>BCH</b> + <b>LTC</b>/<b>DOGE</b> · solo or nothing</div>
      </div>
     </div>
     <div class="status">
@@ -507,14 +511,14 @@ table.st .s-meta{display:none}
 
   <section class="shares">
     <div class="top"><h2>// Live share log</h2>
-      <div class="tabs" id="shareTabs"><button data-c="all" class="on">ALL</button><button data-c="btc">BTC</button><button data-c="bch">BCH</button></div></div>
+      <div class="tabs" id="shareTabs"><button data-c="all" class="on">ALL</button><button data-c="btc">BTC</button><button data-c="bch">BCH</button><button data-c="ltc">LTC</button></div></div>
     <div class="sscroll" id="sharelog"></div>
     <div class="note">💎 = share that solved a block · luck = share diff ÷ pool target · net % = share diff ÷ network difficulty · refreshes every 10 s</div>
   </section>
 
   <section class="near">
     <div class="top"><h2>// Near misses</h2>
-      <div class="tabs" id="nearTabs"><button data-c="all" class="on">ALL</button><button data-c="btc">BTC</button><button data-c="bch">BCH</button></div></div>
+      <div class="tabs" id="nearTabs"><button data-c="all" class="on">ALL</button><button data-c="btc">BTC</button><button data-c="bch">BCH</button><button data-c="ltc">LTC</button></div></div>
     <div id="nearlist"></div>
     <div class="note">Closest shares to a block in the last 14 days · % = share diff ÷ network difficulty (100% = block)</div>
   </section>
@@ -526,7 +530,7 @@ table.st .s-meta{display:none}
 
   <footer>
     <span>Data pushed from an Umbrel node every 15 seconds · read-only mirror</span>
-    <span>Powered by ckpool-solo · AxeBTC · AxeBCH</span>
+    <span>Powered by ckpool-solo · Miningcore · AxeBTC · AxeBCH · PowPow</span>
   </footer>
 </div>
 
@@ -593,6 +597,14 @@ const STALE_AFTER = 15 * 60;           // seconds
 /* ================== */
 
 const $ = s => document.querySelector(s);
+const COIN = {
+  btc:{c:"#ff9d1c", cg:"bitcoin",      tgt:600, ex:h=>`https://mempool.space/block/${h}`,             sub:h=>50e8/2**Math.floor(h/210000)},
+  bch:{c:"#39ff88", cg:"bitcoin-cash", tgt:600, ex:h=>`https://blockchair.com/bitcoin-cash/block/${h}`, sub:h=>50e8/2**Math.floor(h/210000)},
+  ltc:{c:"#5fb4ff", cg:"litecoin",     tgt:150, ex:h=>`https://litecoinspace.org/block/${h}`,          sub:h=>50e8/2**Math.floor(h/840000)},
+  doge:{c:"#ffc93c",cg:"dogecoin",     tgt:60,  ex:h=>`https://blockchair.com/dogecoin/block/${h}`,     sub:h=>10000e8},
+};
+const POOL_KEYS = ["btc","bch","ltc"];
+const chainOf = (b,k) => b.chain || k;
 const SI = ["","K","M","G","T","P","E","Z"];
 function si(n, d=2){ if(n==null||isNaN(n)) return ["—",""]; let i=0; while(Math.abs(n)>=1000&&i<SI.length-1){n/=1000;i++} return [n.toFixed(n>=100?1:d),SI[i]]; }
 const hs = n => { const [v,u]=si(n); return v==="—"?"—":`${v} ${u}H/s`; };
@@ -639,7 +651,7 @@ function netLine(p){
 }
 
 function renderPool(key, p, now){
-  const color = key==="btc" ? "#ff9d1c" : "#39ff88";
+  const color = COIN[key].c;
   const el = $("#tpl").content.firstElementChild.cloneNode(true);
   el.classList.add(key);
   const f = n => el.querySelector(`[data-f="${n}"]`);
@@ -648,15 +660,15 @@ function renderPool(key, p, now){
   f("glyph").title = `Hide ${p.name||key.toUpperCase()}`; f("glyph").setAttribute("aria-label", f("glyph").title);
   f("glyph").onclick = () => togglePool(key);
   f("name").textContent = p.name || key.toUpperCase();
-  f("meta").textContent = `${p.coin||key.toUpperCase()} · ckpool solo · ${node.subversion||""}`;
+  f("meta").textContent = `${p.coin||key.toUpperCase()} · ${p.engine||"ckpool solo"} · ${node.subversion||""}`;
   const fresh = p.updated && now - p.updated < STALE_AFTER;
   const tag=f("tag");
   if(!fresh){ tag.className="tag bad"; tag.textContent="offline"; }
-  else if(!node.synced){ tag.className="tag warn"; tag.textContent="syncing"; }
+  else if(!node.synced || (p.aux && !p.aux.node?.synced)){ tag.className="tag warn"; tag.textContent="syncing"; }
   else if(!(p.workers||[]).some(w=>isOn(w,now))){ tag.className="tag warn"; tag.textContent="no workers"; }
   else { tag.className="tag ok"; tag.textContent="● mining"; }
   const [v,u] = si(hr["5m"] ?? hr["1m"]); f("hr").textContent=v; f("hrU").textContent=u?u+"H/s":"";
-  f("reward").innerHTML = rewardHTML(key, p.reward);
+  f("reward").innerHTML = rewardHTML(key, p.reward) + (p.aux ? auxRewardHTML(p.aux) : "");
   f("effort").innerHTML = effortHTML(p, now); f("effort").hidden = !p.round || p.round.effort==null;
   f("hr1h").textContent=hs(hr["1h"]); f("hr1d").textContent=hs(hr["1d"]);
   f("workers").textContent=num((p.workers||[]).filter(w=>isOn(w,now)).length);
@@ -673,6 +685,7 @@ function renderPool(key, p, now){
   const prog = Math.min(1, node.progress ?? 0);
   f("sync").textContent = node.synced ? "100%" : (prog*100).toFixed(1)+"%";
   f("syncBar").style.width = (node.synced?100:prog*100)+"%";
+  if(p.aux){ const g=f("syncBar").closest(".grid"); g.insertAdjacentHTML("afterend", auxHTML(p.aux, H)); }
   const ws = (p.workers||[]).filter(w=>isOn(w,now));
   const bestVal = w => ("bestround" in w) ? (w.bestround||0) : (w.bestever??w.bestshare??0);
   ws.sort((a,b)=> (bestVal(b)-bestVal(a)) || String(a.name).localeCompare(String(b.name), undefined, {numeric:true, sensitivity:"base"}));
@@ -687,14 +700,14 @@ function renderPool(key, p, now){
 }
 const OFFLINE_SECS = 600;
 const isOn = (w,now) => !!w.lastshare && now - w.lastshare < OFFLINE_SECS;
-const EXPLORER = {btc: h=>`https://mempool.space/block/${h}`, bch: h=>`https://blockchair.com/bitcoin-cash/block/${h}`};
+
 const fmtDate = t => new Date(t*1000).toLocaleString(undefined,{year:"numeric",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"});
 let PRICES = {};
 async function loadPrices(){
-  try{ const r = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,bitcoin-cash&vs_currencies=usd");
-       if(r.ok){ const j = await r.json(); PRICES = {btc:j.bitcoin?.usd, bch:j["bitcoin-cash"]?.usd}; if(lastRender) render(...lastRender); } }catch(e){}
+  try{ const r = await fetch("https://api.coingecko.com/api/v3/simple/price?ids="+Object.values(COIN).map(c=>c.cg).join(",")+"&vs_currencies=usd");
+       if(r.ok){ const j = await r.json(); PRICES = Object.fromEntries(Object.entries(COIN).map(([k,c])=>[k, j[c.cg]?.usd])); if(lastRender) render(...lastRender); } }catch(e){}
 }
-const coinAmt = sats => { const v=sats/1e8; return v.toFixed(v>=0.01?4:8).replace(/0+$/,"").replace(/\.$/,""); };
+const coinAmt = sats => { const v=sats/1e8; return v>=1000 ? Math.round(v).toLocaleString() : v.toFixed(v>=0.01?4:8).replace(/0+$/,"").replace(/\.$/,""); };
 const usd = n => "$"+Math.round(n).toLocaleString();
 function rewardHTML(key, rw){
   if(!rw) return `<div class="k">Reward if hit</div><div class="rs">waiting for node…</div>`;
@@ -704,10 +717,27 @@ function rewardHTML(key, rw){
     ${px?`<div class="usd">≈ ${usd(rw.total_sats/1e8*px)}</div>`:""}
     <div class="rs">${coinAmt(rw.subsidy_sats)} subsidy + ${rw.fees_sats!=null?coinAmt(rw.fees_sats):"?"} fees${px?` · ${C} ${usd(px)}`:""}${rw.live?"":" · fees unavailable"}</div>`;
 }
+function auxRewardHTML(a){
+  const rw=a.reward; if(!rw) return "";
+  const px=PRICES.doge;
+  return `<div class="rs aux">+ merged <b>${coinAmt(rw.total_sats)} DOGE</b>${px?` ≈ ${usd(rw.total_sats/1e8*px)}`:""} · block #${num(rw.height)} · paid on its own when a share meets DOGE's diff</div>`;
+}
+function auxHTML(a, H){
+  const n=a.node||{}, perBlock=n.difficulty? n.difficulty*2**32 : null, prog=Math.min(1,n.progress??0);
+  return `<div class="sect doge">Merged chain · Dogecoin</div>
+    <div class="grid">
+      <div class="cell"><div class="k">Height</div><div class="v">${num(n.blocks)}</div></div>
+      <div class="cell"><div class="k">Difficulty</div><div class="v">${sh(n.difficulty)}</div></div>
+      <div class="cell"><div class="k">Peers</div><div class="v">${num(n.peers)}</div></div>
+      <div class="cell"><div class="k">Odds / day</div><div class="v c">${perBlock&&H?odds(1-Math.exp(-H*86400/perBlock)):"—"}</div></div>
+      <div class="cell"><div class="k">Expected block</div><div class="v">${perBlock&&H?dur(perBlock/H):"—"}</div></div>
+      <div class="cell"><div class="k">Node sync</div><div class="v">${n.synced?"100%":(prog*100).toFixed(1)+"%"}</div><div class="bar"><i style="width:${n.synced?100:prog*100}%"></i></div></div>
+    </div>`;
+}
 const rigBest = w => ("bestround" in w) ? (w.bestround ? sh(w.bestround) : "—") : sh(w.bestever??w.bestshare);
 const rigOf = r => (!r || ["—","-","unnamed","unknown","null","none"].includes(String(r).trim().toLowerCase())) ? "MikeyRocks" : r;
 function coinMark(key){
-  const c = key==="btc" ? "#ff9d1c" : "#39ff88", t = key.toUpperCase(), id="cm"+key;
+  const c = COIN[key].c, t = key==="ltc" ? "L+D" : key.toUpperCase(), id="cm"+key;
   const ticks = Array.from({length:24},(_,i)=>{ const a=i*15*Math.PI/180, r1=27.2, r2=i%2?25.6:24.4;
     return `<line x1="${(32+r1*Math.sin(a)).toFixed(2)}" y1="${(32-r1*Math.cos(a)).toFixed(2)}" x2="${(32+r2*Math.sin(a)).toFixed(2)}" y2="${(32-r2*Math.cos(a)).toFixed(2)}"/>`; }).join("");
   return `<svg viewBox="0 0 64 64" aria-label="${t}">
@@ -745,7 +775,7 @@ addEventListener("resize",()=>document.querySelectorAll(".pool .wbox").forEach(f
 const effCls = e => e<=100 ? "lucky" : "unlucky";
 function rewardCell(b){
   if(b.reward_sats!=null && b.reward_sats<=1e6) b={...b, reward_sats:null};
-  if(b.reward_sats==null && b.price_usd) b={...b, reward_sats:(50e8/2**Math.floor(b.height/210000)), fees_known:false};
+  if(b.reward_sats==null && b.price_usd) b={...b, reward_sats:COIN[b.coin].sub(b.height), fees_known:false};
   if(b.reward_sats==null) return '<span class="dimx">…</span>';
   const v=coinAmt(b.reward_sats), C=b.coin.toUpperCase();
   const coin = b.fees_known ? `${v} ${C}` : `${v}+? ${C}`;
@@ -756,11 +786,11 @@ function rewardCell(b){
   return `<span class="rwmain nousd" title="${b.fees_known?"":"Fees unknown: block no longer on the pruned node"}">${coin}</span>`;
 }
 function renderBlocks(pools){
-  const all=[]; for(const k of ["btc","bch"]) for(const b of (pools[k]?.blocks||[])) all.push({...b, coin:k});
+  const all=[]; for(const k of POOL_KEYS) for(const b of (pools[k]?.blocks||[])) all.push({...b, coin:chainOf(b,k)});
   all.sort((a,b)=>b.time-a.time);
   const lb=$("#lastblock");
   if(all.length){ const b=all[0];
-    lb.className="lastblock"; lb.style.setProperty("--c", b.coin==="btc"?"var(--btc)":"var(--bch)");
+    lb.className="lastblock"; lb.style.setProperty("--c", `var(--${b.coin})`);
     lb.innerHTML=`<div class="trophy">🏆</div>
       <div><div class="lb-k">Last block found</div><div class="lb-main"><span class="coinc">${b.coin.toUpperCase()}</span> #${b.height!=null?num(b.height):"?"}</div></div>
       <div class="lb-f"><div class="k">Rig</div><div class="v rig">${esc(rigOf(b.rig))}</div></div>
@@ -775,7 +805,7 @@ function renderBlocks(pools){
   }
   const expanded = $("#history").dataset.expanded==="1";
   $("#history").innerHTML = all.length ? `<table class="ht${expanded?"":" collapsed"}"><thead><tr><th>Coin</th><th>Block #</th><th>Date</th><th>Rig</th><th>Share diff</th><th>Effort</th><th>Reward</th></tr></thead><tbody>${
-    all.map(b=>`<tr><td class="h-coin"><span class="cb ${b.coin}">${b.coin.toUpperCase()}</span></td><td class="h-blk">${b.height!=null?`<a href="${EXPLORER[b.coin](b.height)}" target="_blank" rel="noopener">${num(b.height)}</a>`:"?"}</td><td class="h-date">${fmtDate(b.time)}</td><td class="h-rig">${esc(rigOf(b.rig))}</td><td class="h-diff">${b.diff?sh(b.diff):"—"}</td><td class="h-eff ${b.effort!=null?effCls(b.effort):""}">${b.effort!=null?b.effort.toFixed(1)+"%":"—"}</td><td class="h-rw">${rewardCell(b)}</td></tr>`).join("")
+    all.map(b=>`<tr><td class="h-coin"><span class="cb ${b.coin}">${b.coin.toUpperCase()}</span></td><td class="h-blk">${b.height!=null?`<a href="${COIN[b.coin].ex(b.height)}" target="_blank" rel="noopener">${num(b.height)}</a>`:"?"}</td><td class="h-date">${fmtDate(b.time)}</td><td class="h-rig">${esc(rigOf(b.rig))}</td><td class="h-diff">${b.diff?sh(b.diff):"—"}</td><td class="h-eff ${b.effort!=null?effCls(b.effort):""}">${b.effort!=null?b.effort.toFixed(1)+"%":"—"}</td><td class="h-rw">${rewardCell(b)}</td></tr>`).join("")
   }</tbody></table>${all.length>8?`<button class="more" id="moreBtn">${expanded?"Show fewer":`Show all ${all.length} blocks`}</button>`:""}` : `<div class="empty">No blocks found yet. When a rig hits one, it lands here with block #, date and rig name.</div>`;
   const mb=$("#moreBtn"); if(mb) mb.onclick=()=>{ const h=$("#history"); h.dataset.expanded = h.dataset.expanded==="1"?"0":"1"; renderBlocks(pools); };
 }
@@ -789,12 +819,12 @@ function render(d, demo){
   const box = $("#pools"); box.innerHTML=""; draws=[];
   renderDock(pools);
   let tH=0,tW=0,tOff=0,tBest=0,tBlk=0;
-  for(const k of ["btc","bch"]){ const p=pools[k]; if(!p) continue;
+  for(const k of POOL_KEYS){ const p=pools[k]; if(!p) continue;
     if(!hiddenPools.has(k)){ const [el,draw]=renderPool(k,p,now); box.appendChild(el); draws.push(draw); }
     const hr=p.pool?.hashrate||{}; tH += (hr["5m"]??hr["1m"]??0);
     tW += (p.workers||[]).filter(w=>isOn(w,now)).length;
     tBest = Math.max(tBest, p.pool?.bestever||0); tBlk += p.blocks_found||0; }
-  box.classList.toggle("single", box.children.length===1); box.hidden = box.children.length===0;
+  box.classList.toggle("single", box.children.length===1); box.classList.toggle("three", box.children.length===3); box.hidden = box.children.length===0;
   draws.forEach(f=>f());
   renderBlocks(pools);
   renderShares(pools); firstP=false;
@@ -803,10 +833,11 @@ function render(d, demo){
   const [hv,hu]=si(tH); $("#tHash").innerHTML=`${hv}<small>${hu}H/s</small>`;
   $("#tWork").textContent=num(tW); $("#tBest").textContent=sh(tBest); $("#tBlocks").textContent=num(tBlk);
   { let usdSum=0, coins=[], partial=false;
-    for(const k of ["btc","bch"]){ let sats=0;
-      for(const b of (pools[k]?.blocks||[])){ const r=(b.reward_sats>1e6 ? b.reward_sats : null) ?? (b.height!=null ? 50e8/2**Math.floor(b.height/210000) : 0);
-        sats+=r; if(b.price_usd) usdSum+=r/1e8*b.price_usd; else partial=true; }
-      if(sats) coins.push(`${(sats/1e8).toFixed(4)} ${k.toUpperCase()}`); }
+    const satsBy={};
+    for(const k of POOL_KEYS) for(const b of (pools[k]?.blocks||[])){ const c=chainOf(b,k);
+        const r=(b.reward_sats>1e6 ? b.reward_sats : null) ?? (b.height!=null ? COIN[c].sub(b.height) : 0);
+        satsBy[c]=(satsBy[c]||0)+r; if(b.price_usd) usdSum+=r/1e8*b.price_usd; else partial=true; }
+    for(const c of Object.keys(COIN)) if(satsBy[c]) coins.push(`${c==="doge"?Math.round(satsBy[c]/1e8).toLocaleString():(satsBy[c]/1e8).toFixed(4)} ${c.toUpperCase()}`);
     $("#tEarned").textContent = usdSum ? usd(usdSum)+(partial?"+":"") : (coins.length?"—":"$0");
     $("#tEarnedCoins").textContent = coins.join(" · ") + (usdSum?" · at price when hit":""); }
   const age = now-(d.updated||0), live=$("#live");
@@ -815,7 +846,7 @@ function render(d, demo){
   else if(age<3600){ live.className="pill stale"; $("#liveTxt").textContent="FEED DELAYED"; }
   else { live.className="pill dead"; $("#liveTxt").textContent="FEED OFFLINE"; }
   $("#updated").textContent = "last sync "+ago(d.updated);
-  const t = ["btc","bch"].filter(k=>pools[k]).map(k=>{const p=pools[k];return `${k.toUpperCase()} ${hs(p.pool?.hashrate?.["5m"])}${p.reward?` · REWARD ${coinAmt(p.reward.total_sats)} ${k.toUpperCase()}${PRICES[k]?` (${usd(p.reward.total_sats/1e8*PRICES[k])})`:""}`:""} · HEIGHT ${num(p.node?.blocks)} · DIFF ${sh(p.node?.difficulty)} · BEST ${sh(p.pool?.bestever)}`});
+  const t = POOL_KEYS.filter(k=>pools[k]).map(k=>{const p=pools[k];return `${k.toUpperCase()} ${hs(p.pool?.hashrate?.["5m"])}${p.reward?` · REWARD ${coinAmt(p.reward.total_sats)} ${k.toUpperCase()}${PRICES[k]?` (${usd(p.reward.total_sats/1e8*PRICES[k])})`:""}`:""} · HEIGHT ${num(p.node?.blocks)} · DIFF ${sh(p.node?.difficulty)} · BEST ${sh(p.pool?.bestever)}`});
   const line = t.map(x=>`<em>◆</em>${x}`).join("") + `<em>◆</em>ONE SHARE AWAY FROM GLORY`;
   $("#ticker").innerHTML = line+line;
 }
@@ -860,7 +891,7 @@ function togglePool(k){
   if(lastRender) render(...lastRender);
 }
 function renderDock(pools){
-  const dock=$("#dock"), ks=["btc","bch"].filter(k=>hiddenPools.has(k) && pools[k]);
+  const dock=$("#dock"), ks=POOL_KEYS.filter(k=>hiddenPools.has(k) && pools[k]);
   dock.hidden = !ks.length;
   dock.innerHTML = ks.map(k=>`<button class="dockbtn ${k}" type="button" data-k="${k}" title="Show ${esc(pools[k].name||k)}">
       <span class="dockmark">${coinMark(k)}</span><span><b>${esc(pools[k].name||k.toUpperCase())}</b> hidden<small>tap to show</small></span></button>`).join("");
@@ -883,7 +914,7 @@ function effortHTML(p, now){
 /* ===== near misses ===== */
 let nearCoin="all";
 function renderNear(pools){
-  const rows=[]; for(const k of ["btc","bch"]){ if(nearCoin!=="all"&&nearCoin!==k) continue; for(const x of (pools[k]?.near||[])) rows.push({...x,coin:k}); }
+  const rows=[]; for(const k of POOL_KEYS){ if(nearCoin!=="all"&&nearCoin!==k) continue; for(const x of (pools[k]?.near||[])) rows.push({...x,coin:k}); }
   rows.sort((a,b)=>b.pct-a.pct);
   const top=rows.slice(0,10), max=top[0]?.pct||1;
   $("#nearlist").innerHTML = top.length ? top.map((x,i)=>`<div class="nm"><span class="rk">#${i+1}</span><span class="cn"><span class="cb ${x.coin}">${x.coin.toUpperCase()}</span></span>
@@ -931,7 +962,7 @@ const fmtTime = t => new Date(t*1000).toLocaleTimeString(undefined,{hour:"2-digi
 const netPct = p => { if(!isFinite(p)||p<=0) return "—"; return p>=0.01 ? p.toFixed(3)+"%" : p.toExponential(1).replace("e-","e-")+"%"; };
 function renderShares(pools){
   const rows=[];
-  for(const k of ["btc","bch"]){ if(shareCoin!=="all" && shareCoin!==k) continue;
+  for(const k of POOL_KEYS){ if(shareCoin!=="all" && shareCoin!==k) continue;
     const nd = pools[k]?.node?.difficulty;
     for(const x of (pools[k]?.shares||[])) rows.push({...x, coin:k, nd}); }
   rows.sort((a,b)=>b.t-a.t);
@@ -987,11 +1018,12 @@ const CELEBRATE_HOURS = 24;          // celebrate blocks found in the last 24h u
 let partyKey=null, confettiRAF=null;
 const clearedKey = () => { try{ return localStorage.getItem("partyCleared")||""; }catch(e){ return ""; } };
 function checkCelebration(pools){
-  const all=[]; for(const k of ["btc","bch"]) for(const b of (pools[k]?.blocks||[])) all.push({...b, coin:k, reward:pools[k]?.reward});
+  const all=[]; for(const k of POOL_KEYS) for(const b of (pools[k]?.blocks||[])){ const c=chainOf(b,k);
+    all.push({...b, coin:c, reward: b.reward_sats ? {total_sats:b.reward_sats} : (c==="doge" ? pools[k]?.aux?.reward : pools[k]?.reward)}); }
   all.sort((a,b)=>b.time-a.time);
   const test = new URLSearchParams(location.search).get("celebrate");
   let b = all[0];
-  if(test){ b = {coin: test==="btc"?"btc":"bch", height: 999999, rig: "TEST-RIG", time: Date.now()/1000, test:true, reward: pools[test]?.reward}; }
+  if(test){ const c = COIN[test] ? test : "bch"; b = {coin: c, height: 999999, rig: "TEST-RIG", time: Date.now()/1000, test:true, reward: c==="doge" ? pools.ltc?.aux?.reward : pools[c]?.reward}; }
   if(!b || (!b.test && Date.now()/1000 - b.time > CELEBRATE_HOURS*3600)) return;
   const key = b.coin+":"+b.height;
   if(!b.test && clearedKey()===key) return;
@@ -1000,7 +1032,7 @@ function checkCelebration(pools){
 }
 function startParty(b, key){
   partyKey=key;
-  const el=$("#party"), C=b.coin.toUpperCase(), col=b.coin==="btc"?"#ff9d1c":"#39ff88";
+  const el=$("#party"), C=b.coin.toUpperCase(), col=COIN[b.coin]?.c||"#39ff88";
   el.style.setProperty("--pc", col);
   $("#partyBig").innerHTML=`<span>${C}</span> BLOCK FOUND!`;
   const px=PRICES[b.coin], rw=b.reward;
