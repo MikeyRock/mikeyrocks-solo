@@ -734,7 +734,8 @@ def refresh_nodes():
     if PP_DIR.exists():
         try:
             now_ = int(time.time())
-            data["_pp"] = {ch: pp_chain_info(ch, now_) for ch in POWPOW["chains"]}
+            prev_ = data.get("_pp") or {}
+            data["_pp"] = {ch: pp_chain_info(ch, now_, prev_.get(ch)) for ch in POWPOW["chains"]}
             data["_pp"]["_at"] = now_
         except Exception as e:
             print(f"node refresh powpow failed: {e}", file=sys.stderr)
@@ -1001,10 +1002,25 @@ def pp_rpc(chain, method, params=None, timeout=12):
         return None
 
 
-def pp_chain_info(chain, now):
+def pp_chain_info(chain, now, prev=None):
     c = POWPOW["chains"][chain]
-    bci = pp_rpc(chain, "getblockchaininfo") or {}
-    net = pp_rpc(chain, "getnetworkinfo") or {}
+    prev = (prev or {}).get("node") or {}
+    bci = pp_rpc(chain, "getblockchaininfo", timeout=45) or {}
+    net = pp_rpc(chain, "getnetworkinfo", timeout=20) or {}
+    stale = False
+    if not bci:                               # busy syncing node: cheaper calls, then the last good values
+        cnt = pp_rpc(chain, "getblockcount", timeout=30)
+        dif = pp_rpc(chain, "getdifficulty", timeout=20)
+        if isinstance(cnt, int):
+            bci = {"blocks": cnt, "headers": max(cnt, prev.get("headers") or 0),
+                   "difficulty": dif if isinstance(dif, (int, float)) else prev.get("difficulty"),
+                   "verificationprogress": prev.get("progress"), "initialblockdownload": not prev.get("synced")}
+        elif prev.get("blocks") is not None:
+            bci = {"blocks": prev["blocks"], "headers": prev.get("headers"), "difficulty": prev.get("difficulty"),
+                   "verificationprogress": prev.get("progress"), "initialblockdownload": not prev.get("synced")}
+            stale = True
+        if not net and prev.get("peers") is not None:
+            net = {"connections": prev["peers"], "subversion": prev.get("subversion")}
     blocks, headers, prog = bci.get("blocks"), bci.get("headers"), bci.get("verificationprogress")
     ibd = bci.get("initialblockdownload")
     if ibd is None:                         # Dogecoin 1.14 has no initialblockdownload field
@@ -1012,8 +1028,8 @@ def pp_chain_info(chain, now):
     node = {"blocks": blocks, "headers": headers, "progress": prog,
             "synced": bool(bci) and not ibd and blocks == headers,
             "difficulty": bci.get("difficulty"), "peers": net.get("connections"), "subversion": net.get("subversion"),
-            "online": bool(bci), "stale": False}
-    nh = pp_rpc(chain, "getnetworkhashps")
+            "online": bool(bci), "stale": stale}
+    nh = pp_rpc(chain, "getnetworkhashps", timeout=30)
     if not isinstance(nh, (int, float)) and isinstance(node["difficulty"], (int, float)):
         nh = node["difficulty"] * 2 ** 32 / c["target"]
     node["nethash"] = float(nh) if isinstance(nh, (int, float)) and nh > 0 else None
