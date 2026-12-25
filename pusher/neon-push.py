@@ -725,7 +725,7 @@ def refresh_nodes():
         return                                   # a refresh is already running
     data = load_node_cache()
     cache = data.pop("_cache", {})
-    if PP_DIR.exists():
+    if PP_DIR.exists() and load_env().get("NEON_ENABLE_LTC") == "1":
         try:
             now_ = int(time.time())
             prev_ = data.get("_pp") or {}
@@ -1483,7 +1483,7 @@ def main():
         if env.get(f"NEON_SKIP_{key.upper()}") == "1":
             continue
         data["pools"][key] = collect(key, cfg, history)
-    if PP_DIR.exists() and env.get("NEON_SKIP_LTC") != "1":
+    if PP_DIR.exists() and env.get("NEON_ENABLE_LTC") == "1":   # PowPow retired; set NEON_ENABLE_LTC=1 to bring it back
         try:
             data["pools"][POWPOW["key"]] = collect_powpow(history)
         except Exception as e:

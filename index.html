@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>MikeyRocks//Solo — Pool Status</title>
-<meta name="description" content="Live status of a home solo mining rig: AxeBTC + AxeBCH + PowPow (LTC/DOGE) on Umbrel.">
+<meta name="description" content="Live status of a home solo mining rig: AxeBTC + AxeBCH on Umbrel.">
 <link rel="manifest" href="manifest.webmanifest?v=3">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -495,7 +495,7 @@ table.st .s-meta{display:none}
      <a class="avatar" href="./" aria-label="MikeyRocks"><img src="icons/avatar.jpg" alt="MikeyRocks" width="96" height="96"></a>
      <div>
       <h1 class="brand" data-text="MIKEYROCKS//SOLO">MIKEYROCKS<span>//</span>SOLO</h1>
-      <div class="sub">home-grown hashrate · <b>BTC</b> + <b>BCH</b> + <b>LTC</b>/<b>DOGE</b> · solo or nothing</div>
+      <div class="sub">home-grown hashrate · <b>BTC</b> + <b>BCH</b> · solo or nothing</div>
      </div>
     </div>
     <div class="status">
@@ -531,14 +531,14 @@ table.st .s-meta{display:none}
 
   <section class="shares">
     <div class="top"><h2>// Live share log</h2>
-      <div class="tabs" id="shareTabs"><button data-c="all" class="on">ALL</button><button data-c="btc">BTC</button><button data-c="bch">BCH</button><button data-c="ltc">LTC</button></div></div>
+      <div class="tabs" id="shareTabs"><button data-c="all" class="on">ALL</button><button data-c="btc">BTC</button><button data-c="bch">BCH</button></div></div>
     <div class="sscroll" id="sharelog"></div>
     <div class="note">💎 = share that solved a block · luck = share diff ÷ pool target · net % = share diff ÷ network difficulty · refreshes every 10 s</div>
   </section>
 
   <section class="near">
     <div class="top"><h2>// Near misses</h2>
-      <div class="tabs" id="nearTabs"><button data-c="all" class="on">ALL</button><button data-c="btc">BTC</button><button data-c="bch">BCH</button><button data-c="ltc">LTC</button></div></div>
+      <div class="tabs" id="nearTabs"><button data-c="all" class="on">ALL</button><button data-c="btc">BTC</button><button data-c="bch">BCH</button></div></div>
     <div id="nearlist"></div>
     <div class="note">Closest shares to a block in the last 14 days · % = share diff ÷ network difficulty (100% = block)</div>
   </section>
@@ -550,7 +550,7 @@ table.st .s-meta{display:none}
 
   <footer>
     <span>Data pushed from an Umbrel node every 15 seconds · read-only mirror</span>
-    <span>Powered by ckpool-solo · Miningcore · AxeBTC · AxeBCH · PowPow</span>
+    <span>Powered by ckpool-solo · AxeBTC · AxeBCH</span>
   </footer>
 </div>
 
@@ -623,7 +623,7 @@ const COIN = {
   ltc:{c:"#5fb4ff", cg:"litecoin",     tgt:150, ex:h=>`https://litecoinspace.org/block/${h}`,          sub:h=>50e8/2**Math.floor(h/840000)},
   doge:{c:"#ffc93c",cg:"dogecoin",     tgt:60,  ex:h=>`https://blockchair.com/dogecoin/block/${h}`,     sub:h=>10000e8},
 };
-const POOL_KEYS = ["btc","bch","ltc"];
+const POOL_KEYS = ["btc","bch"];
 const chainOf = (b,k) => b.chain || k;
 const SI = ["","K","M","G","T","P","E","Z"];
 function si(n, d=2){ if(n==null||isNaN(n)) return ["—",""]; let i=0; while(Math.abs(n)>=1000&&i<SI.length-1){n/=1000;i++} return [n.toFixed(n>=100?1:d),SI[i]]; }
