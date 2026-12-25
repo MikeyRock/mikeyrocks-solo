@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 docker build -q -t mikeyrocks-solo-pusher . >/dev/null
 docker rm -f mikeyrocks-solo-pusher >/dev/null 2>&1 || true
-docker run -d --name mikeyrocks-solo-pusher --restart unless-stopped \
+docker run -d --name mikeyrocks-solo-pusher --restart unless-stopped --network host \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v /home/umbrel:/home/umbrel \
   mikeyrocks-solo-pusher >/dev/null
