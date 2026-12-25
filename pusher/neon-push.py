@@ -731,6 +731,10 @@ def refresh_nodes():
             prev_ = data.get("_pp") or {}
             data["_pp"] = {ch: pp_chain_info(ch, now_, prev_.get(ch)) for ch in POWPOW["chains"]}
             data["_pp"]["_at"] = now_
+            try:
+                pp_block_times("doge", data.setdefault("_ppbt", {}), now_)
+            except Exception as e:
+                print(f"powpow block times failed: {e}", file=sys.stderr)
             # save right away so a slow BTC/BCH step below never holds PowPow's numbers back
             tmp = NODE_FILE.with_suffix(".pp.tmp"); tmp.write_text(json.dumps({**data, "_cache": cache})); tmp.replace(NODE_FILE)
         except Exception as e:
@@ -1046,6 +1050,82 @@ def pp_chain_info(chain, now, prev=None):
     return out
 
 
+def _varint(b, i):
+    n = b[i]
+    if n < 0xfd: return n, i + 1
+    if n == 0xfd: return int.from_bytes(b[i+1:i+3], "little"), i + 3
+    if n == 0xfe: return int.from_bytes(b[i+1:i+5], "little"), i + 5
+    return int.from_bytes(b[i+1:i+9], "little"), i + 9
+
+
+def _tx(b, i):
+    """Parse a legacy tx at i -> (first input scriptSig bytes, end offset)."""
+    i += 4
+    nin, i = _varint(b, i)
+    sig0 = None
+    for k in range(nin):
+        i += 36
+        ln, i = _varint(b, i)
+        if k == 0: sig0 = b[i:i+ln]
+        i += ln + 4
+    nout, i = _varint(b, i)
+    for _ in range(nout):
+        i += 8
+        ln, i = _varint(b, i)
+        i += ln
+    return sig0, i + 4
+
+
+def doge_coinbase_sigs(rawhex):
+    """(doge coinbase scriptSig, parent/merge-mining coinbase scriptSig) from a raw Dogecoin block."""
+    b = bytes.fromhex(rawhex)
+    i, parent = 80, None
+    if int.from_bytes(b[0:4], "little") & 0x100:          # AuxPoW block: parent coinbase + branches + parent header
+        parent, i = _tx(b, i)
+        i += 32
+        for _ in range(2):
+            n, i = _varint(b, i)
+            i += 32 * n + 4
+        i += 80
+    _, i = _varint(b, i)
+    own, _ = _tx(b, i)
+    return own, parent
+
+
+def pp_block_times(chain, bt, now, max_steps=1700):
+    """[time, hash] for every network block in the last 24 h (headers only) + a pool tag for the newest 3."""
+    st = bt.setdefault(chain, {"hdrs": {}, "tags": {}})
+    best = pp_rpc(chain, "getbestblockhash", timeout=15)
+    if not isinstance(best, str) or len(best) != 64:
+        return st
+    known = {v[1] for v in st["hdrs"].values()}
+    h, steps = best, 0
+    while h and h not in known and steps < max_steps:
+        hdr = pp_rpc(chain, "getblockheader", [h], timeout=15)
+        if not isinstance(hdr, dict):
+            break
+        st["hdrs"][str(hdr["height"])] = [hdr["time"], h]
+        steps += 1
+        if hdr["time"] < now - BT_WINDOW - 3600:
+            break
+        h = hdr.get("previousblockhash")
+    st["hdrs"] = {k: v for k, v in st["hdrs"].items() if v[0] >= now - BT_WINDOW - 3600}
+    for hgt, (t, hsh) in sorted(st["hdrs"].items(), key=lambda kv: -int(kv[0]))[:3]:
+        if hsh in st["tags"]:
+            continue
+        tag = None
+        try:
+            raw = pp_rpc(chain, "getblock", [hsh, False], timeout=20)
+            own, parent = doge_coinbase_sigs(raw)
+            tag = (coinbase_tag(own.hex()) if own else None) or (coinbase_tag(parent.hex()) if parent else None)
+        except Exception:
+            pass
+        st["tags"][hsh] = tag or "unknown"
+    keep = {v[1] for v in st["hdrs"].values()}
+    st["tags"] = {k: v for k, v in st["tags"].items() if k in keep}
+    return st
+
+
 def pp_sql(q, timeout=20):
     """One JSON value from PowPow's Miningcore database (read-only SELECT)."""
     try:
@@ -1281,6 +1361,15 @@ def collect_powpow(history):
     for t in sorted(buckets):
         n = min(nets, key=lambda x: abs(x[0] - t), default=None)
         hist.append([t, sum(buckets[t]) / len(buckets[t]), n[1] if n and abs(n[0] - t) < 3600 else None])
+    btd = (nc.get("_ppbt") or {}).get("doge") or {}
+    if btd.get("hdrs"):
+        ours = {b["height"] for b in out["blocks"] if b["chain"] == "doge"}
+        hs_ = sorted(((int(h), v[0], v[1]) for h, v in btd["hdrs"].items()), key=lambda x: x[0])
+        out["blocktimes"] = [[h, t] for h, t, _ in hs_ if t >= now - BT_WINDOW - 600]
+        out["bt_target"], out["bt_coin"], out["bt_chain"] = 60, "DOGE", "doge"
+        out["recent_winners"] = [{"height": h, "time": t, "ours": h in ours,
+                                  "by": DEFAULT_RIG if h in ours else btd.get("tags", {}).get(hsh, "unknown")}
+                                 for h, t, hsh in sorted(hs_, key=lambda x: -x[0])[:3]]
     dd = (out["aux"]["node"] or {}).get("difficulty")
     ld = (out["node"] or {}).get("difficulty")
     tgt = min(x for x in (dd, ld) if x) if (dd or ld) else None   # easiest chain to hit (DOGE)

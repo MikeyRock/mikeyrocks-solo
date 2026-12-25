@@ -941,28 +941,29 @@ const mmss = s => { s=Math.max(0,Math.round(s)); const m=Math.floor(s/60); retur
 function btHTML(p, now){
   const bt=p.blocktimes; if(!bt || bt.length<3) return "";
   const pts=bt.filter(x=>x[1]>=now-86400); if(pts.length<3) return "";
-  const avg=(pts[pts.length-1][1]-pts[0][1])/(pts.length-1), fast=avg<=600, pct=Math.abs(600-avg)/600*100;
-  const sinceLast=now-pts[pts.length-1][1];
+  const T=p.bt_target||600, tl=mmss(T).replace(/ 00s$/,"").replace(/^0m /,""), coinLbl=p.bt_coin?` · ${p.bt_coin}`:"";
+  const avg=(pts[pts.length-1][1]-pts[0][1])/(pts.length-1), fast=avg<=T, pct=Math.abs(T-avg)/T*100;
   const w=(p.recent_winners||[]).map(x=>`<div class="win${x.ours?" ours":""}"><div class="wh">#${num(x.height)}</div><div class="wb" title="${esc(x.by)}">${x.ours?'<span class="tro">🏆 </span>':""}${esc(x.by)}</div><div class="wt">${ago(x.time)}</div></div>`).join("");
-  return `<div class="sect">Network blocks</div>
+  return `<div class="sect">Network blocks${coinLbl}</div>
     <div class="btread"><div><div class="k">Avg block time · 24h</div><span class="big ${fast?"fast":"slow"}">${mmss(avg)}</span></div>
-      <div class="d"><b>${pts.length}</b> blocks · target 10m · <b style="color:${fast?"var(--grn)":"#ff6b8a"}">${pct.toFixed(0)}% ${fast?"faster":"slower"}</b><br>last block ${ago(pts[pts.length-1][1])}</div></div>
+      <div class="d"><b>${pts.length.toLocaleString()}</b> blocks · target ${tl} · <b style="color:${fast?"var(--grn)":"#ff6b8a"}">${pct.toFixed(0)}% ${fast?"faster":"slower"}</b><br>last block ${ago(pts[pts.length-1][1])}</div></div>
     <canvas class="btc2"></canvas>
-    <div class="btleg"><span><i style="background:#39ff88"></i>under 10m</span><span><i style="background:#ff6b8a"></i>over 10m</span><span><i style="background:#f5ff3b"></i>your block</span></div>
+    <div class="btleg"><span><i style="background:#39ff88"></i>under ${tl}</span><span><i style="background:#ff6b8a"></i>over ${tl}</span><span><i style="background:#f5ff3b"></i>your block</span></div>
     ${w?`<div class="k" style="font-size:10px;color:var(--dim);letter-spacing:.2em;margin-bottom:6px">LAST 3 BLOCK WINNERS</div><div class="winners">${w}</div>`:""}`;
 }
 function drawBT(cv, p, now){
   if(!cv) return; const bt=(p.blocktimes||[]).filter(x=>x[1]>=now-86400); if(bt.length<3) return;
-  const ours=new Set((p.blocks||[]).map(b=>b.height));
+  const T=p.bt_target||600, tl=mmss(T).replace(/ 00s$/,"").replace(/^0m /,"");
+  const ours=new Set((p.blocks||[]).filter(b=>!p.bt_chain || (b.chain||"")===p.bt_chain).map(b=>b.height));
   const dpr=devicePixelRatio||1, w=cv.clientWidth, h=cv.clientHeight; cv.width=w*dpr; cv.height=h*dpr; const g=cv.getContext("2d"); g.scale(dpr,dpr);
   const gaps=[]; for(let i=1;i<bt.length;i++) gaps.push({h:bt[i][0], s:Math.max(0,bt[i][1]-bt[i-1][1])});
-  const cap=Math.max(1800, Math.min(3600, Math.max(...gaps.map(x=>x.s))));
+  const mx=Math.max(...gaps.map(x=>x.s)), cap=Math.max(3*T, Math.min(6*T, mx));
   const bw=w/gaps.length, Y=v=>h-2-Math.min(v,cap)/cap*(h-14);
-  gaps.forEach((x,i)=>{ g.fillStyle= ours.has(x.h) ? "#f5ff3b" : x.s<=600 ? "#39ff88cc" : "#ff6b8acc";
+  gaps.forEach((x,i)=>{ g.fillStyle= ours.has(x.h) ? "#f5ff3b" : x.s<=T ? "#39ff88cc" : "#ff6b8acc";
     if(ours.has(x.h)){ g.shadowColor="#f5ff3b"; g.shadowBlur=8; } else g.shadowBlur=0;
-    g.fillRect(i*bw+0.5, Y(x.s), Math.max(1,bw-1), h-2-Y(x.s)); });
-  g.shadowBlur=0; g.setLineDash([4,4]); g.strokeStyle="#ffffffaa"; g.beginPath(); g.moveTo(0,Y(600)); g.lineTo(w,Y(600)); g.stroke(); g.setLineDash([]);
-  g.fillStyle="#6f7ea3"; g.font="10px JetBrains Mono"; g.fillText("10m",4,Y(600)-4); g.fillText(mmss(cap)+(Math.max(...gaps.map(x=>x.s))>cap?"+":""),4,10); g.fillText("24h",w-28,h-6);
+    g.fillRect(i*bw+(bw>2?0.5:0), Y(x.s), Math.max(bw>2?bw-1:bw,0.6), h-2-Y(x.s)); });
+  g.shadowBlur=0; g.setLineDash([4,4]); g.strokeStyle="#ffffffaa"; g.beginPath(); g.moveTo(0,Y(T)); g.lineTo(w,Y(T)); g.stroke(); g.setLineDash([]);
+  g.fillStyle="#6f7ea3"; g.font="10px JetBrains Mono"; g.fillText(tl,4,Y(T)-4); g.fillText(mmss(cap)+(mx>cap?"+":""),4,10); g.fillText("24h",w-28,h-6);
 }
 
 /* ===== live share log ===== */
