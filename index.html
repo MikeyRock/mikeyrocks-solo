@@ -375,7 +375,10 @@ table.pst th,table.pst td{padding-left:5px;padding-right:5px} table.pst th{lette
   .shares .note,.near .note{margin-top:6px}
   /* pools: two columns inside each panel */
   .pools{gap:18px}
-  .pool{min-height:0;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);column-gap:20px;padding:16px 18px}
+  .pool{min-height:0;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) minmax(0,clamp(130px,18%,230px));column-gap:20px;padding:16px 18px}
+  .pc2{overflow:auto;scrollbar-width:none} .pc2::-webkit-scrollbar{display:none}
+  .auxbox .grid{grid-template-columns:repeat(3,1fr)}
+  .pc1 canvas.btc2{height:64px;margin:2px 0 4px} .pc1 .btread{margin-bottom:4px} .pc1 .win{padding:6px 8px}
   .pool > .ph{grid-column:1/-1;margin-bottom:8px}
   .pcol{display:flex;flex-direction:column;min-height:0}
   .pc1{overflow:auto;scrollbar-width:none} .pc1::-webkit-scrollbar{display:none}
@@ -693,7 +696,7 @@ function renderPool(key, p, now){
   const prog = Math.min(1, node.progress ?? 0);
   f("sync").textContent = node.synced ? "100%" : (prog*100).toFixed(1)+"%";
   f("syncBar").style.width = (node.synced?100:prog*100)+"%";
-  if(p.aux){ if(BIG.matches) f("bt").insertAdjacentHTML("beforebegin", `<div class="auxbox">${auxHTML(p.aux, H)}</div>`);   // fullscreen: under the chart
+  if(p.aux){ if(BIG.matches) f("bt").insertAdjacentHTML("beforebegin", `<div class="auxbox">${auxHTML(p.aux, H, true)}</div>`);   // fullscreen: under the chart
              else f("syncBar").closest(".grid").insertAdjacentHTML("afterend", auxHTML(p.aux, H)); }
   const ws = (p.workers||[]).filter(w=>isOn(w,now));
   const bestVal = w => ("bestround" in w) ? (w.bestround||0) : (w.bestever??w.bestshare??0);
@@ -731,8 +734,14 @@ function auxRewardHTML(a){
   const px=PRICES.doge;
   return `<div class="rs aux">+ merged <b>${coinAmt(rw.total_sats)} DOGE</b>${px?` ≈ ${usd(rw.total_sats/1e8*px)}`:""} · block #${num(rw.height)} · paid on its own when a share meets DOGE's diff</div>`;
 }
-function auxHTML(a, H){
+function auxHTML(a, H, compact){
   const n=a.node||{}, perBlock=n.difficulty? n.difficulty*2**32 : null, prog=Math.min(1,n.progress??0);
+  if(compact && n.synced) return `<div class="sect doge">Merged chain · Dogecoin</div>
+    <div class="grid">
+      <div class="cell"><div class="k">Height</div><div class="v">${num(n.blocks)}</div></div>
+      <div class="cell"><div class="k">Difficulty</div><div class="v">${sh(n.difficulty)}</div></div>
+      <div class="cell"><div class="k">Odds / day</div><div class="v c">${perBlock&&H?odds(1-Math.exp(-H*86400/perBlock)):"—"}</div></div>
+    </div>`;
   return `<div class="sect doge">Merged chain · Dogecoin</div>
     <div class="grid">
       <div class="cell"><div class="k">Height</div><div class="v">${num(n.blocks)}</div></div>
