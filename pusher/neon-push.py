@@ -725,20 +725,22 @@ def refresh_nodes():
         return                                   # a refresh is already running
     data = load_node_cache()
     cache = data.pop("_cache", {})
-    for key, cfg in POOLS.items():
-        try:
-            data[key] = node_info(key, cfg, cache, int(time.time()))
-        except Exception as e:
-            print(f"node refresh {key} failed: {e}", file=sys.stderr)
-    data["_cache"] = cache
     if PP_DIR.exists():
         try:
             now_ = int(time.time())
             prev_ = data.get("_pp") or {}
             data["_pp"] = {ch: pp_chain_info(ch, now_, prev_.get(ch)) for ch in POWPOW["chains"]}
             data["_pp"]["_at"] = now_
+            # save right away so a slow BTC/BCH step below never holds PowPow's numbers back
+            tmp = NODE_FILE.with_suffix(".pp.tmp"); tmp.write_text(json.dumps({**data, "_cache": cache})); tmp.replace(NODE_FILE)
         except Exception as e:
             print(f"node refresh powpow failed: {e}", file=sys.stderr)
+    for key, cfg in POOLS.items():
+        try:
+            data[key] = node_info(key, cfg, cache, int(time.time()))
+        except Exception as e:
+            print(f"node refresh {key} failed: {e}", file=sys.stderr)
+    data["_cache"] = cache
     # block rewards (subsidy + fees) for found blocks, looked up once each
     hist = read_json_retry(HOME / "history.json") or {}
     rw = data.setdefault("_rewards", {})
