@@ -1173,6 +1173,8 @@ def pp_inc(since):
     q = ("select json_build_object("
          f"'top', (select coalesce(json_agg(x),'[]') from (select worker, actualdifficulty a, extract(epoch from created) t from shares where created > {L} order by actualdifficulty desc nulls last limit 10) x),"
          f"'best', (select coalesce(json_agg(y),'[]') from (select worker, max(actualdifficulty) a from shares where created > {L} group by worker) y),"
+         f"'work', (select sum(difficulty) from shares where created > {L}),"
+         f"'mint', (select extract(epoch from min(created)) from shares where created > {L}),"
          f"'maxt', (select extract(epoch from max(created)) from shares where created > {L}))")
     return pp_sql(q)
 
@@ -1242,7 +1244,9 @@ def collect_powpow(history):
     best, rigbest, ov = pp_best(st)
 
     # --- best shares + near misses, read incrementally from the shares table ---
-    ps = history.setdefault("_ppshares", {"last": now - 14 * 86400, "top": [], "ever": {}, "round": {}})
+    ps = history.setdefault("_ppshares", {"last": now - 14 * 86400, "top": [], "ever": {}, "round": {}, "work": 0, "rstart": None})
+    if "work" not in ps:                     # older state: start counting effort from now
+        ps.update(work=0, rstart=now, partial=True)
     inc = pp_inc(ps["last"])
     if isinstance(inc, dict):
         for x in inc.get("top") or []:
@@ -1254,6 +1258,10 @@ def collect_powpow(history):
                 a = x["a"] / PP_SCALE
                 ps["ever"][n] = max(ps["ever"].get(n, 0), a)
                 ps["round"][n] = max(ps["round"].get(n, 0), a)
+        if isinstance(inc.get("work"), (int, float)):
+            ps["work"] += inc["work"]
+            if not ps.get("rstart") and inc.get("mint"):
+                ps["rstart"] = int(inc["mint"])
         if inc.get("maxt"):
             ps["last"] = inc["maxt"]
     ps["top"] = sorted({(t, n, a) for t, n, a in ps["top"] if t > now - 14 * 86400}, key=lambda x: -x[2])[:30]
@@ -1331,7 +1339,8 @@ def collect_powpow(history):
             b["reward_sats"] = pp_subsidy(chain, h)
             b["fees_known"] = False
     if new:
-        ps["round"] = {}                     # a block was found: "best since block" starts over
+        ps["round"] = {}                     # a block was found: "best since block" and effort start over
+        ps.update(work=0, rstart=max(b["time"] or now for b in new), partial=False)
     for b in new:
         px = price_now(b["chain"])
         seen_prices[f"{b['chain']}:{b['height']}"] = px
@@ -1375,6 +1384,9 @@ def collect_powpow(history):
     tgt = min(x for x in (dd, ld) if x) if (dd or ld) else None   # easiest chain to hit (DOGE)
     tchain = "doge" if dd and (not ld or dd <= ld) else "ltc"
     out["share_net"] = tgt
+    if tgt and ps.get("rstart"):
+        out["round"] = {"start": ps["rstart"], "work": ps["work"], "chain": tchain.upper(),
+                        "effort": round(ps["work"] / PP_SCALE / tgt * 100, 5), "partial": bool(ps.get("partial"))}
     out["shares"] = [{"t": r.get("t"), "rig": rig_or_default(r.get("worker"))[:32], "sdiff": r["actualdifficulty"] / PP_SCALE,
                       "diff": (r.get("difficulty") or 0) / PP_SCALE or None, "dev": (str(r.get("useragent") or r.get("source") or "")[:24] or None)}
                      for r in (db["recent"] or []) if isinstance(r.get("actualdifficulty"), (int, float))]

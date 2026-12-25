@@ -260,6 +260,15 @@ button.glyph{background:none;border:0;padding:0;cursor:pointer;transition:transf
 button.glyph:hover{transform:scale(1.07)} button.glyph:active{transform:scale(.95)}
 .pools.single{grid-template-columns:1fr}
 .pools.three > .pool:nth-child(3){grid-column:1/-1}
+@media (min-width:981px) and (max-width:2299px), (min-width:2300px) and (max-height:899px){
+  .pools{row-gap:22px}
+  .pool{display:grid;grid-template-rows:subgrid;grid-row:span 10;row-gap:0;align-content:start}
+  .pool > .ph{grid-row:1} .pool .s-hero{grid-row:2} .pool .reward{grid-row:3;align-self:stretch} .pool .effort{grid-row:4}
+  .pool .s-chart{grid-row:5} .pool .btbox{grid-row:6} .pool .s-pool{grid-row:7} .pool .s-net{grid-row:8}
+  .pool .s-work{grid-row:9} .pool > .pshares{grid-row:10}
+  .pool .btbox:empty{display:block}
+}
+.v2{font-size:12px;font-weight:500;color:var(--doge);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v.pay{font-size:13px;line-height:1.35;white-space:normal} .v.pay span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .auxbox{margin-top:12px}
 @media (min-width:1800px){ .pools.three{grid-template-columns:repeat(3,minmax(0,1fr))} .pools.three > .pool:nth-child(3){grid-column:auto} }
@@ -560,16 +569,16 @@ table.st .s-meta{display:none}
       <div class="tag" data-f="tag"></div>
     </div>
     <div class="pcol pc1">
-    <div class="hero-k">Pool hashrate · 5m</div>
-    <div class="hero"><span class="big" data-f="hr"></span><span class="unit" data-f="hrU"></span></div>
+    <div class="s-hero"><div class="hero-k">Pool hashrate · 5m</div>
+    <div class="hero"><span class="big" data-f="hr"></span><span class="unit" data-f="hrU"></span></div></div>
     <div class="reward" data-f="reward"></div>
     <div class="effort" data-f="effort"></div>
-    <div class="netline" data-f="netline"></div>
-    <canvas data-f="chart"></canvas>
+    <div class="s-chart"><div class="netline" data-f="netline"></div>
+    <canvas data-f="chart"></canvas></div>
     <div class="btbox" data-f="bt"></div>
     </div>
     <div class="pcol pc2">
-    <div class="sect">Pool</div>
+    <div class="s-pool"><div class="sect">Pool</div>
     <div class="grid">
       <div class="cell"><div class="k">1h avg</div><div class="v" data-f="hr1h"></div></div>
       <div class="cell"><div class="k">24h avg</div><div class="v" data-f="hr1d"></div></div>
@@ -577,9 +586,9 @@ table.st .s-meta{display:none}
       <div class="cell"><div class="k">Best since block</div><div class="v" data-f="best"></div></div>
       <div class="cell"><div class="k">Best ever</div><div class="v c" data-f="bestever"></div></div>
       <div class="cell"><div class="k">Payout</div><div class="v pay" data-f="payout"></div></div>
-    </div>
+    </div></div>
 
-    <div class="sect">Network</div>
+    <div class="s-net"><div class="sect" data-f="netsect">Network</div>
     <div class="grid">
       <div class="cell"><div class="k">Height</div><div class="v" data-f="height"></div></div>
       <div class="cell"><div class="k">Difficulty</div><div class="v" data-f="diff"></div></div>
@@ -587,10 +596,10 @@ table.st .s-meta{display:none}
       <div class="cell"><div class="k">Odds / day</div><div class="v c" data-f="odds"></div></div>
       <div class="cell"><div class="k">Expected block</div><div class="v" data-f="eta"></div></div>
       <div class="cell"><div class="k">Node sync</div><div class="v" data-f="sync"></div><div class="bar"><i data-f="syncBar"></i></div></div>
-    </div>
+    </div></div>
 
-    <div class="sect">Workers</div>
-    <div class="wbox" data-f="wtable"></div>
+    <div class="s-work"><div class="sect">Workers</div>
+    <div class="wbox" data-f="wtable"></div></div>
     </div>
     <div class="pshares" data-f="pshares"></div>
   </article>
@@ -696,8 +705,13 @@ function renderPool(key, p, now){
   const prog = Math.min(1, node.progress ?? 0);
   f("sync").textContent = node.synced ? "100%" : (prog*100).toFixed(1)+"%";
   f("syncBar").style.width = (node.synced?100:prog*100)+"%";
-  if(p.aux){ if(BIG.matches) f("bt").insertAdjacentHTML("beforebegin", `<div class="auxbox">${auxHTML(p.aux, H, true)}</div>`);   // fullscreen: under the chart
-             else f("syncBar").closest(".grid").insertAdjacentHTML("afterend", auxHTML(p.aux, H)); }
+  if(p.aux){ const a=p.aux.node||{}, pb=a.difficulty? a.difficulty*2**32 : null, ap=Math.min(1,a.progress??0), C=p.coin||"LTC";
+    f("netsect").textContent = `Network · ${C} / DOGE`;
+    const add=(id,html)=>f(id).insertAdjacentHTML("afterend", `<div class="v2">Ð ${html}</div>`);
+    add("height", num(a.blocks)); add("diff", sh(a.difficulty)); add("peers", num(a.peers));
+    add("odds", pb&&H ? odds(1-Math.exp(-H*86400/pb)) : "—"); add("eta", pb&&H ? dur(pb/H) : "—");
+    add("sync", a.synced ? "100%" : (ap*100).toFixed(1)+"%");
+    if(!a.synced) f("syncBar").style.width = Math.min(node.synced?100:prog*100, ap*100)+"%"; }
   const ws = (p.workers||[]).filter(w=>isOn(w,now));
   const bestVal = w => ("bestround" in w) ? (w.bestround||0) : (w.bestever??w.bestshare??0);
   ws.sort((a,b)=> (bestVal(b)-bestVal(a)) || String(a.name).localeCompare(String(b.name), undefined, {numeric:true, sensitivity:"base"}));
@@ -922,7 +936,7 @@ function effortHTML(p, now){
   const r=p.round; if(!r || r.effort==null) return "";
   const e=r.effort, c=e<=100?"g":e<=200?"y":"r", since=r.start?dur(now-r.start):"";
   const w=Math.min(e,300)/300*100;
-  return `<div class="eh"><span class="k">Round effort${since?` · ${since} since last block`:""}</span>
+  return `<div class="eh"><span class="k">Round effort${r.chain?` · ${r.chain}`:""}${since?` · ${since} ${r.chain?"this round":"since last block"}`:""}</span>
     <span class="ev ${c}">${e>=10?e.toFixed(1):e>=1?e.toFixed(2):e>=0.01?e.toFixed(3):e>0?"<0.01":"0"}%</span></div>
     <div class="ebar"><i class="${c}" style="width:${w}%"></i><b style="left:${100/3}%"></b></div>
     <div class="escale"><span>0%</span><span class="m100">100% · 1 block of work</span><span>300%+</span></div>
