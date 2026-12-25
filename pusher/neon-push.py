@@ -1317,7 +1317,8 @@ def collect_powpow(history):
             "status": b.get("status")}
     bst = read_json_retry(st / "powpow_blocks_state.json") or {}
     for e in bst.get("events") or []:
-        if not isinstance(e, dict):
+        # PowPow's own rule: only events it has verified as in the active chain are real blocks
+        if not isinstance(e, dict) or e.get("in_active_chain") is not True:
             continue
         h = e.get("height") if isinstance(e.get("height"), int) else e.get("blockHeight")
         if not isinstance(h, int):
