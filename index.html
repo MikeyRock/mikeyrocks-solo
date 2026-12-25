@@ -272,7 +272,7 @@ button.glyph:hover{transform:scale(1.07)} button.glyph:active{transform:scale(.9
 .v.pay{font-size:13px;line-height:1.35;white-space:normal} .v.pay span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .auxbox{margin-top:12px}
 @media (min-width:1800px){ .pools.three{grid-template-columns:repeat(3,minmax(0,1fr))} .pools.three > .pool:nth-child(3){grid-column:auto} }
-.rs.aux{margin-top:6px;color:var(--doge)} .rs.aux b{color:var(--doge)}
+.reward .auxk{margin-top:8px;padding-top:8px;border-top:1px dashed #ffc93c44;color:var(--doge)} .reward .auxv u{color:var(--doge)}
 .sect.doge{color:var(--doge)} .sect.doge::after{background:linear-gradient(90deg,#ffc93c55,transparent)}
 .dock{display:flex;flex-wrap:wrap;gap:12px;margin:-8px 0 22px}
 .dockbtn{--c:var(--cyan);display:flex;align-items:center;gap:12px;padding:8px 16px 8px 8px;cursor:pointer;color:var(--txt);
@@ -746,7 +746,10 @@ function rewardHTML(key, rw){
 function auxRewardHTML(a){
   const rw=a.reward; if(!rw) return "";
   const px=PRICES.doge;
-  return `<div class="rs aux">+ merged <b>${coinAmt(rw.total_sats)} DOGE</b>${px?` ≈ ${usd(rw.total_sats/1e8*px)}`:""} · block #${num(rw.height)} · paid on its own when a share meets DOGE's diff</div>`;
+  return `<div class="k auxk">+ Merged reward if hit · DOGE block #${num(rw.height)}</div>
+    <div class="rv auxv">${coinAmt(rw.total_sats)}<u>DOGE</u></div>
+    ${px?`<div class="usd">≈ ${usd(rw.total_sats/1e8*px)}</div>`:""}
+    <div class="rs">${coinAmt(rw.subsidy_sats)} subsidy${rw.fees_sats!=null?` + ${coinAmt(rw.fees_sats)} fees`:""}${px?` · DOGE $${px.toFixed(4)}`:""} · paid on its own when a share beats DOGE's difficulty</div>`;
 }
 function auxHTML(a, H, compact){
   const n=a.node||{}, perBlock=n.difficulty? n.difficulty*2**32 : null, prog=Math.min(1,n.progress??0);
@@ -878,7 +881,7 @@ function render(d, demo){
   else if(age<3600){ live.className="pill stale"; $("#liveTxt").textContent="FEED DELAYED"; }
   else { live.className="pill dead"; $("#liveTxt").textContent="FEED OFFLINE"; }
   $("#updated").textContent = "last sync "+ago(d.updated);
-  const t = POOL_KEYS.filter(k=>pools[k]).map(k=>{const p=pools[k];return `${k.toUpperCase()} ${hs(p.pool?.hashrate?.["5m"])}${p.reward?` · REWARD ${coinAmt(p.reward.total_sats)} ${k.toUpperCase()}${PRICES[k]?` (${usd(p.reward.total_sats/1e8*PRICES[k])})`:""}`:""} · HEIGHT ${num(p.node?.blocks)} · DIFF ${sh(p.node?.difficulty)} · BEST ${sh(p.pool?.bestever)}`});
+  const t = POOL_KEYS.filter(k=>pools[k]).map(k=>{const p=pools[k];return `${k.toUpperCase()} ${hs(p.pool?.hashrate?.["5m"])}${p.reward?` · REWARD ${coinAmt(p.reward.total_sats)} ${k.toUpperCase()}${PRICES[k]?` (${usd(p.reward.total_sats/1e8*PRICES[k])})`:""}`:""}${p.aux?.reward?` + ${coinAmt(p.aux.reward.total_sats)} DOGE${PRICES.doge?` (${usd(p.aux.reward.total_sats/1e8*PRICES.doge)})`:""}`:""} · HEIGHT ${num(p.node?.blocks)} · DIFF ${sh(p.node?.difficulty)} · BEST ${sh(p.pool?.bestever)}`});
   const line = t.map(x=>`<em>◆</em>${x}`).join("") + `<em>◆</em>ONE SHARE AWAY FROM GLORY`;
   $("#ticker").innerHTML = line+line;
 }
