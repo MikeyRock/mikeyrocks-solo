@@ -1074,7 +1074,25 @@ PP_Q = {
             " from shares where created > now()-interval '1 hour' group by poolid, worker) s",
     "blocks": "select coalesce(json_agg(b),'[]') from (select *, extract(epoch from created)::bigint t"
               " from blocks order by created desc limit 300) b",
+    # per-rig share stats (hashrate from submitted work: share diff x 65536 hashes for Scrypt)
+    "wshares": "select coalesce(json_agg(w),'[]') from (select poolid, worker, extract(epoch from max(created))::bigint t,"
+               " sum(difficulty) filter (where created > now()-interval '5 minutes') d5,"
+               " sum(difficulty) filter (where created > now()-interval '15 minutes') d15, sum(difficulty) d60"
+               " from shares where created > now()-interval '1 hour' group by poolid, worker) w",
+    "recent": "select coalesce(json_agg(r),'[]') from (select *, extract(epoch from created) t from shares"
+              " order by created desc limit 60) r",
 }
+PP_SCALE = 65536        # Scrypt: stratum diff / 65536 = network-unit diff (what PowPow shows); hashes = stratum diff x 65536
+
+
+def pp_inc(since):
+    """New shares since `since` (epoch): top-10 by actual diff, best per rig, newest timestamp."""
+    L = f"to_timestamp({float(since):.6f})"
+    q = ("select json_build_object("
+         f"'top', (select coalesce(json_agg(x),'[]') from (select worker, actualdifficulty a, extract(epoch from created) t from shares where created > {L} order by actualdifficulty desc nulls last limit 10) x),"
+         f"'best', (select coalesce(json_agg(y),'[]') from (select worker, max(actualdifficulty) a from shares where created > {L} group by worker) y),"
+         f"'maxt', (select extract(epoch from max(created)) from shares where created > {L}))")
+    return pp_sql(q)
 
 
 def _num(d, *keys):
@@ -1136,23 +1154,60 @@ def collect_powpow(history):
         h0 = next((h for h in (db["hr"] or []) if h.get("poolid") == main_pid), {})
         hrs["1h"], hrs["1d"], hrs["7d"] = h0.get("h1"), h0.get("h24"), h0.get("h7")
 
+    if not main_pid:
+        pids = sorted({w.get("poolid") for w in (db["wshares"] or []) if w.get("poolid")})
+        main_pid = next((p for p in pids if re.search(r"ltc|lite", p, re.I)), pids[0] if pids else None)
     best, rigbest, ov = pp_best(st)
+
+    # --- best shares + near misses, read incrementally from the shares table ---
+    ps = history.setdefault("_ppshares", {"last": now - 14 * 86400, "top": [], "ever": {}, "round": {}})
+    inc = pp_inc(ps["last"])
+    if isinstance(inc, dict):
+        for x in inc.get("top") or []:
+            if isinstance(x.get("a"), (int, float)):
+                ps["top"].append([round(x["t"], 3), rig_or_default(x.get("worker"))[:32], x["a"] / PP_SCALE])
+        for x in inc.get("best") or []:
+            if isinstance(x.get("a"), (int, float)):
+                n = rig_or_default(x.get("worker"))[:32]
+                a = x["a"] / PP_SCALE
+                ps["ever"][n] = max(ps["ever"].get(n, 0), a)
+                ps["round"][n] = max(ps["round"].get(n, 0), a)
+        if inc.get("maxt"):
+            ps["last"] = inc["maxt"]
+    ps["top"] = sorted({(t, n, a) for t, n, a in ps["top"] if t > now - 14 * 86400}, key=lambda x: -x[2])[:30]
+    ps["top"] = [list(x) for x in ps["top"]]
+    if ps["round"]:
+        rigbest = {**rigbest, **ps["round"]}
+        best = max(ps["round"].values())
+
     last = {(s.get("worker") or ""): s.get("t") for s in (db["last"] or []) if s.get("poolid") == main_pid}
-    workers = []
+    workers, seen = [], set()
     for w in (db["workers"] or []):
         if w.get("poolid") != main_pid:
             continue
         name = rig_or_default(w.get("worker"))[:32]
+        seen.add(name)
         ls = last.get(w.get("worker") or "") or w.get("seen")
         workers.append({"name": name, "hashrate5m": w.get("h5"), "hashrate1m": w.get("h5"), "hashrate1h": w.get("h1"),
-                        "lastshare": ls, "bestround": rigbest.get(name) or None, "bestever": rigbest.get(name)})
+                        "lastshare": ls, "bestround": rigbest.get(name) or None, "bestever": ps["ever"].get(name) or rigbest.get(name)})
+    for w in (db["wshares"] or []):          # rigs with shares but no minerstats rows: hashrate from submitted work
+        name = rig_or_default(w.get("worker"))[:32]
+        if (main_pid and w.get("poolid") != main_pid) or name in seen:
+            continue
+        workers.append({"name": name, "hashrate5m": (w.get("d5") or 0) * PP_SCALE / 300,
+                        "hashrate1m": (w.get("d5") or 0) * PP_SCALE / 300, "hashrate1h": (w.get("d60") or 0) * PP_SCALE / 3600,
+                        "lastshare": w.get("t"), "bestround": rigbest.get(name) or None,
+                        "bestever": ps["ever"].get(name) or rigbest.get(name)})
     watch_rigs(key, {"coin": "LTC+DOGE"}, workers, history, now)
     workers = [w for w in workers if w["lastshare"] and now - w["lastshare"] < OFFLINE_SECS]
     workers.sort(key=lambda w: -(w["hashrate5m"] or 0))
+    if hrs["5m"] is None and workers:
+        hrs["5m"] = hrs["1m"] = sum(w["hashrate5m"] or 0 for w in workers)
+        hrs["1h"] = hrs["1h"] or sum(w["hashrate1h"] or 0 for w in workers)
     top = max(rigbest.items(), key=lambda x: x[1], default=(None, 0))
     pool = {"workers": len(workers), "hashrate": hrs, "bestshare": int(best or 0),
             "bestshare_rig": top[0] if top[1] and top[1] >= (best or 0) else None,
-            "bestever": int(max(best or 0, history.get("_ppbestever", 0))) or None}
+            "bestever": int(max(best or 0, max(ps["ever"].values(), default=0), history.get("_ppbestever", 0))) or None}
     history["_ppbestever"] = pool["bestever"] or 0
 
     # --- blocks: Miningcore's table + the app's own block watcher ---
@@ -1193,6 +1248,8 @@ def collect_powpow(history):
         if b["reward_sats"] is None:
             b["reward_sats"] = pp_subsidy(chain, h)
             b["fees_known"] = False
+    if new:
+        ps["round"] = {}                     # a block was found: "best since block" starts over
     for b in new:
         px = price_now(b["chain"])
         seen_prices[f"{b['chain']}:{b['height']}"] = px
@@ -1222,6 +1279,16 @@ def collect_powpow(history):
     for t in sorted(buckets):
         n = min(nets, key=lambda x: abs(x[0] - t), default=None)
         hist.append([t, sum(buckets[t]) / len(buckets[t]), n[1] if n and abs(n[0] - t) < 3600 else None])
+    dd = (out["aux"]["node"] or {}).get("difficulty")
+    ld = (out["node"] or {}).get("difficulty")
+    tgt = min(x for x in (dd, ld) if x) if (dd or ld) else None   # easiest chain to hit (DOGE)
+    tchain = "doge" if dd and (not ld or dd <= ld) else "ltc"
+    out["share_net"] = tgt
+    out["shares"] = [{"t": r.get("t"), "rig": rig_or_default(r.get("worker"))[:32], "sdiff": r["actualdifficulty"] / PP_SCALE,
+                      "diff": (r.get("difficulty") or 0) / PP_SCALE or None, "dev": (str(r.get("useragent") or r.get("source") or "")[:24] or None)}
+                     for r in (db["recent"] or []) if isinstance(r.get("actualdifficulty"), (int, float))]
+    out["near"] = [{"t": int(t), "rig": n, "sdiff": a, "pct": round(a / tgt * 100, 4), "chain": tchain}
+                   for t, n, a in ps["top"][:10] if tgt and a < tgt]
     out.update(pool=pool, workers=workers, history=hist)
     return out
 # =========================================================================================================

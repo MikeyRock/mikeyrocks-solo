@@ -762,7 +762,7 @@ const BIG = matchMedia("(min-width:2300px) and (min-height:900px)");
 BIG.addEventListener?.("change", ()=>{ if(lastRender) render(...lastRender); });
 let seenP = new Set(), firstP = true;
 function poolSharesHTML(key, p){
-  const nd=p.node?.difficulty, rows=(p.shares||[]).slice().sort((a,b)=>b.t-a.t);
+  const nd=p.share_net ?? p.node?.difficulty, rows=(p.shares||[]).slice().sort((a,b)=>b.t-a.t);
   if(!rows.length) return `<div class="sect">Live share log</div><div class="empty">No shares logged yet.</div>`;
   const body=rows.map(x=>{ const k=key+x.t+x.rig+x.sdiff, isNew=!firstP&&!seenP.has(k); seenP.add(k);
     const luck=x.diff?x.sdiff/x.diff:null, lc=luck>=10?"mega":luck>=3?"hi":"", blk=nd&&x.sdiff>=nd;
@@ -923,7 +923,7 @@ function effortHTML(p, now){
 /* ===== near misses ===== */
 let nearCoin="all";
 function renderNear(pools){
-  const rows=[]; for(const k of POOL_KEYS){ if(nearCoin!=="all"&&nearCoin!==k) continue; for(const x of (pools[k]?.near||[])) rows.push({...x,coin:k}); }
+  const rows=[]; for(const k of POOL_KEYS){ if(nearCoin!=="all"&&nearCoin!==k) continue; for(const x of (pools[k]?.near||[])) rows.push({...x,coin:x.chain||k}); }
   rows.sort((a,b)=>b.pct-a.pct);
   const top=rows.slice(0,10), max=top[0]?.pct||1;
   $("#nearlist").innerHTML = top.length ? top.map((x,i)=>`<div class="nm"><span class="rk">#${i+1}</span><span class="cn"><span class="cb ${x.coin}">${x.coin.toUpperCase()}</span></span>
@@ -972,7 +972,7 @@ const netPct = p => { if(!isFinite(p)||p<=0) return "—"; return p>=0.01 ? p.to
 function renderShares(pools){
   const rows=[];
   for(const k of POOL_KEYS){ if(shareCoin!=="all" && shareCoin!==k) continue;
-    const nd = pools[k]?.node?.difficulty;
+    const nd = pools[k]?.share_net ?? pools[k]?.node?.difficulty;
     for(const x of (pools[k]?.shares||[])) rows.push({...x, coin:k, nd}); }
   rows.sort((a,b)=>b.t-a.t);
   const box=$("#sharelog");
