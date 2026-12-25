@@ -1317,8 +1317,11 @@ def collect_powpow(history):
             "status": b.get("status")}
     bst = read_json_retry(st / "powpow_blocks_state.json") or {}
     for e in bst.get("events") or []:
-        # PowPow's own rule: only events it has verified as in the active chain are real blocks
-        if not isinstance(e, dict) or e.get("in_active_chain") is not True:
+        # blocks paying our addresses (any pool); skip only ones PowPow has checked and found orphaned
+        if not isinstance(e, dict):
+            continue
+        st_ = str(e.get("status") or e.get("chain_status") or "").lower()
+        if st_ == "orphaned" or (e.get("in_active_chain") is False and e.get("status_checked_at")):
             continue
         h = e.get("height") if isinstance(e.get("height"), int) else e.get("blockHeight")
         if not isinstance(h, int):
